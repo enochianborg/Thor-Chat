@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Thor AI Chat</title>
+  <style>
+    body {
+      background-color: #121212;
+      color: #e0e0e0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+
+    h1 {
+      margin-bottom: 15px;
+    }
+
+    #chat-wrapper {
+      display: flex;
+      gap: 20px;
+      width: 800px;
+      align-items: flex-start;
+    }
+
+    #left-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #placeholder-img {
+      width: 250px;
+      height: 250px;
+      object-fit: cover;
+      border: 2px solid #444;
+      margin-bottom: 10px;
+    }
+
+    #msg {
+      width: 250px;
+      padding: 10px;
+      font-size: 16px;
+      border-radius: 5px;
+      border: 1px solid #555;
+      background-color: #1e1e1e;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    button {
+      padding: 10px;
+      font-size: 16px;
+      border: none;
+      border-radius: 5px;
+      background-color: #3a3a3a;
+      color: #fff;
+      cursor: pointer;
+      width: 250px;
+      margin-bottom: 10px;
+    }
+
+    button:hover {
+      background-color: #555;
+    }
+
+    #chat-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #chat-history {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 500px;
+      overflow-y: auto;
+      padding: 10px;
+      background-color: #1e1e1e;
+      border: 1px solid #555;
+      border-radius: 5px;
+      margin-bottom: 10px;
+    }
+
+    .message {
+      padding: 8px 12px;
+      border-radius: 8px;
+      max-width: 80%;
+      word-wrap: break-word;
+    }
+
+    .user {
+      background-color: #3a3a3a;
+      align-self: flex-end;
+    }
+
+    .ai {
+      background-color: #555;
+      align-self: flex-start;
+    }
+  </style>
+</head>
+<body>
+  <h1>Thor AI Chat</h1>
+
+  <div id="chat-wrapper">
+    <!-- Left panel: picture + input + buttons -->
+    <div id="left-panel">
+      <img id="placeholder-img" src="picture.jpg" alt="Placeholder Image">
+      <input type="text" id="msg" placeholder="Type your message...">
+      <button id="send-btn">Send</button>
+      <button id="voice-btn">🎤 Voice Input</button>
+    </div>
+
+    <!-- Right panel: chat history -->
+    <div id="chat-container">
+      <div id="chat-history"></div>
+    </div>
+  </div>
+
+  <script>
+    const msgInput = document.getElementById("msg");
+    const sendBtn = document.getElementById("send-btn");
+    const voiceBtn = document.getElementById("voice-btn");
+    const chatHistory = document.getElementById("chat-history");
+
+    const MAX_MEMORY = 10;
+
+    // Loaded from server (person.conf)
+    let systemPersona = { role: "system", content: "You are Thor, a friendly AI assistant." };
+
+    // Conversation history (user + assistant only)
+    const conversationHistory = [];
+
+    function appendMessage(text, sender) {
+      const msgDiv = document.createElement("div");
+      msgDiv.textContent = text;
+      msgDiv.classList.add("message", sender);
+      chatHistory.appendChild(msgDiv);
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    }
+
+    // Speak text aloud with TTS
+    function speakText(text) {
+      if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    async function sendMessage() {
+      const userMessage = msgInput.value.trim();
+      if (!userMessage) return;
+
+      appendMessage(userMessage, "user");
+      conversationHistory.push({ role: "user", content: userMessage });
+      msgInput.value = "";
+
+      appendMessage("Waiting for AI response...", "ai");
+
+      // Keep only last MAX_MEMORY exchanges
+      const trimmedHistory = conversationHistory.slice(-MAX_MEMORY);
+
+      // Always prepend system persona
+      const messagesToSend = [systemPersona, ...trimmedHistory];
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation: messagesToSend })
+        });
+
+        const data = await res.json();
+
+        const waitingMsg = chatHistory.querySelector(".ai:last-child");
+        waitingMsg.textContent = data.reply || "No reply from AI.";
+
+        conversationHistory.push({ role: "assistant", content: data.reply });
+
+        if (data.reply) speakText(data.reply);
+
+      } catch (err) {
+        console.error(err);
+        const waitingMsg = chatHistory.querySelector(".ai:last-child");
+        waitingMsg.textContent = "Error connecting to AI.";
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    msgInput.addEventListener("keypress", function(e) {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    // Voice input with Web Speech API
+    let recognition;
+    if ('webkitSpeechRecognition' in window) {
+      recognition = new webkitSpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = "en-US";
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        msgInput.value = transcript; // place result into input box
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Speech recognition error", event.error);
+      };
+    } else {
+      voiceBtn.disabled = true;
+      voiceBtn.textContent = "🎤 Not supported";
+    }
+
+    voiceBtn.addEventListener("click", () => {
+      if (recognition) recognition.start();
+    });
+
+    // Load persona from backend at startup
+    async function loadPersona() {
+      try {
+        const res = await fetch("/persona");
+        const text = await res.text();
+        systemPersona = { role: "system", content: text.trim() };
+        console.log("Persona loaded:", systemPersona.content);
+      } catch (err) {
+        console.error("Failed to load persona, using default.");
+      }
+    }
+
+    window.onload = () => {
+      msgInput.focus();
+      loadPersona();
+    };
+  </script>
+</body>
+</html>

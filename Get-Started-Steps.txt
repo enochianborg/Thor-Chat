@@ -1,0 +1,74 @@
+Here’s the step-by-step to run your Thor Dark Server locally:
+You will be able to chose between running a local "LocalAI" instance in WSL2 on Ubuntu 20.02 for use with NVIDIA CUDA (Which you must set up yourself) and use different models on your own, if you are comfortable setting that up.
+
+
+You can use this project once you have installed completed step 1 and edited .env file with your decided api-key settings exposed in that file.
+to use"LocalAI" on local machine you can use the OPENROUTER api key setting with your Openrouter key and just change the http and model name to match the one you want on OpenAI
+ 
+1. Unzip the project
+
+Extract ThorDarkServer.zip into a folder, e.g.
+
+C:\Users\you\Desktop\ThorDarkServer
+
+2. Install dependencies
+
+Open a terminal (PowerShell / cmd) in that folder and run:
+
+npm install
+npm install node-fetch
+npm i express cors dotenv node-fetch@2
+
+
+
+This installs React, Express, Electron, and other packages listed in package.json.
+
+3. Configure .env
+
+In the root of the project there’s a .env file. Edit it to match your provider:
+
+Example for OpenAI
+
+AI_PROVIDER=OPENAI
+OPENAI_API_KEY=sk-your-key-here
+OPENAI_MODEL=gpt-3.5-turbo
+
+
+Example for OpenRouter
+
+AI_PROVIDER=OPENROUTER
+OPENROUTER_API_KEY=sk-your-openrouter-key-here
+OPENROUTER_URL=https://api.openrouter.ai/v1/chat/completions
+OPENROUTER_MODEL=nvidia/nemotron-nano-9b-v2:free
+
+4. Run the backend server
+node server.js
+
+
+Runs on http://localhost:3001
+
+Handles /api/chat requests.
+
+5. Run the React frontend
+
+In another terminal (same folder):
+
+npm start
+
+
+Starts frontend on http://localhost:3000
+
+Proxies API calls to the backend.
+
+6. (Optional) Run Electron desktop app
+
+Once the frontend is built:
+
+npm run build
+npm run electron:start
+
+
+This opens the app in a native desktop window.
+
+
+Included is a Batch file .bat which will then open the server and the frontend which must be running at the same time as your Ubuntu with OpenAI serving from the WSL2 instance for LocalAI to be your model server.
